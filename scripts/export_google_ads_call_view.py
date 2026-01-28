@@ -4,7 +4,7 @@ import csv
 import json
 import os
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from typing import Any, Dict, Iterable, List, Optional
 
 from dotenv import load_dotenv
@@ -90,6 +90,7 @@ def build_google_ads_client(env: Dict[str, str]) -> GoogleAdsClient:
         "client_id": env["GOOGLE_ADS_CLIENT_ID"],
         "client_secret": env["GOOGLE_ADS_CLIENT_SECRET"],
         "refresh_token": env["GOOGLE_ADS_REFRESH_TOKEN"],
+        "use_proto_plus": True,
     }
 
     login_customer_id = env.get("GOOGLE_ADS_LOGIN_CUSTOMER_ID")
@@ -98,52 +99,43 @@ def build_google_ads_client(env: Dict[str, str]) -> GoogleAdsClient:
             normalize_customer_id(login_customer_id)
         )
 
-    api_version = env.get("GOOGLE_ADS_API_VERSION", "v17")
+    api_version = env.get("GOOGLE_ADS_API_VERSION", "v22")
     return GoogleAdsClient.load_from_dict(config, version=api_version)
 
 
-def fetch_call_view_fields(client: GoogleAdsClient) -> List[str]:
-    service = client.get_service("GoogleAdsFieldService")
-    query = (
-        "SELECT name, selectable "
-        "FROM google_ads_field "
-        "WHERE name LIKE 'call_view.%' AND selectable = true"
-    )
-    fields: List[str] = []
-    try:
-        for row in service.search(query=query):
-            fields.append(row.google_ads_field.name)
-    except Exception as exc:
-        print(f"Warning: failed to fetch call_view fields: {exc}", file=sys.stderr)
+def fetch_call_view_fields() -> List[str]:
+    return [
+        "call_view.resource_name",
+        "call_view.caller_country_code",
+        "call_view.caller_area_code",
+        "call_view.call_duration_seconds",
+        "call_view.call_status",
+        "call_view.type",
+        "call_view.call_tracking_display_location",
+        "call_view.start_call_date_time",
+        "call_view.end_call_date_time",
+        "campaign.id",
+        "ad_group.id",
+        "customer.id",
+    ]
 
-    if not fields:
-        fields = [
-            "call_view.resource_name",
-            "call_view.caller_number",
-            "call_view.call_duration_seconds",
-            "call_view.start_call_date_time",
-            "call_view.end_call_date_time",
-            "call_view.call_status",
-            "call_view.call_tracking_display_location",
-            "call_view.call_tracking_source",
-            "call_view.call_tracking_url",
-        ]
 
-    base_fields = ["customer.id", "customer.descriptive_name", "segments.date"]
-    ordered: List[str] = []
-    for field in base_fields + sorted(fields):
-        if field not in ordered:
-            ordered.append(field)
-    return ordered
+def format_datetime(value: datetime) -> str:
+    return value.strftime("%Y-%m-%d %H:%M:%S")
 
 
 def build_gaql(fields: Iterable[str], start_date: date, end_date: date) -> str:
     select_clause = ", ".join(fields)
+    day_start = datetime.combine(start_date, time.min)
+    day_end = datetime.combine(end_date + timedelta(days=1), time.min)
+    day_start_str = format_datetime(day_start)
+    day_end_str = format_datetime(day_end)
     return (
         "SELECT "
         + select_clause
         + " FROM call_view "
-        + f"WHERE segments.date BETWEEN '{start_date}' AND '{end_date}'"
+        + f"WHERE call_view.start_call_date_time >= '{day_start_str}' "
+        + f"AND call_view.start_call_date_time < '{day_end_str}'"
     )
 
 
@@ -154,11 +146,7 @@ def iter_call_view_rows(
     page_size: int,
 ):
     service = client.get_service("GoogleAdsService")
-    response = service.search(
-        customer_id=customer_id,
-        query=query,
-        page_size=page_size,
-    )
+    response = service.search(customer_id=customer_id, query=query)
     for row in response:
         yield row
 
@@ -202,7 +190,7 @@ def main() -> int:
         print(str(exc), file=sys.stderr)
         return 1
 
-    fields = fetch_call_view_fields(client)
+    fields = fetch_call_view_fields()
     query = build_gaql(fields, start_date, end_date)
 
     all_rows: List[Dict[str, Any]] = []
