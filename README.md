@@ -1,0 +1,18 @@
+# Marchex CDR Export
+
+## Run the export
+1. Ensure `.env` includes:
+   - `MARCHEX_API_KEY`
+   - `MARCHEX_SUBSCRIPTION_KEY`
+   - `MARCHEX_GROUPS` (comma-separated IDs)
+2. Install dependencies:
+   - `python -m venv .venv`
+   - `source .venv/bin/activate`
+   - `pip install -r requirements.txt`
+3. Run the export:
+   - `python scripts/export_marchex_cdr.py`
+
+The default output is `base_data/marchex_cdr.csv` for the date range 2025-12-10
+through 2026-01-26. Override with:
+
+`python scripts/export_marchex_cdr.py --start-date 2025-12-10 --end-date 2026-01-26 --output base_data/marchex_cdr.csv`
