@@ -12,7 +12,7 @@ from google.ads.googleads.client import GoogleAdsClient
 from google.ads.googleads.errors import GoogleAdsException
 from google.protobuf.json_format import MessageToDict
 
-DEFAULT_START_DATE = "2025-12-10"
+DEFAULT_START_DATE = "2025-12-15"
 DEFAULT_END_DATE = "2026-01-26"
 DEFAULT_OUTPUT_PATH = "base_data/google_ads_call_view.csv"
 DEFAULT_PAGE_SIZE = 10000

@@ -14,7 +14,9 @@ DEFAULT_START_DATE = "2025-12-10"
 DEFAULT_END_DATE = "2026-01-26"
 DEFAULT_OUTPUT_PATH = "base_data/marchex_cdr.csv"
 DEFAULT_PAGE_SIZE = 1000
-API_URL = "https://edgeapi.marchex.io/marketingedge/v5/api/calls"
+API_URL_TEMPLATE = (
+    "https://edgeapi.marchex.io/marketingedge/v5/api/groups/{group_id}/calls"
+)
 
 
 def parse_date(value: str) -> date:
@@ -101,9 +103,9 @@ def fetch_group_calls(
             "EndDateUTC": end_iso,
             "pageNumber": page_number,
             "pageSize": page_size,
-            "groupId": group_id,
         }
-        response = session.get(API_URL, headers=headers, params=params, timeout=60)
+        url = API_URL_TEMPLATE.format(group_id=group_id)
+        response = session.get(url, headers=headers, params=params, timeout=60)
         if response.status_code >= 400:
             raise RuntimeError(
                 f"Marchex API error {response.status_code}: {response.text}"
@@ -112,11 +114,6 @@ def fetch_group_calls(
         payload = response.json()
         records = extract_records(payload)
         if records:
-            records = [
-                record
-                for record in records
-                if record_group_id(record) in (None, str(group_id))
-            ]
             collected.extend(records)
 
         total_pages = None
@@ -149,6 +146,20 @@ def build_fieldnames(rows: Iterable[Dict[str, Any]]) -> List[str]:
             if key not in fieldnames:
                 fieldnames.append(key)
     return fieldnames
+
+
+def write_csv(output_path: str, rows: List[Dict[str, Any]]) -> None:
+    output_dir = os.path.dirname(output_path) or "."
+    os.makedirs(output_dir, exist_ok=True)
+    if not rows:
+        open(output_path, "w", encoding="utf-8").close()
+        print(f"No records found. Created empty file at {output_path}.")
+        return
+    fieldnames = build_fieldnames(rows)
+    with open(output_path, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
 
 
 def main() -> int:
@@ -200,27 +211,19 @@ def main() -> int:
             page_size=args.page_size,
         )
 
+        group_rows: List[Dict[str, Any]] = []
         for record in records:
             flattened = flatten_json(record)
             if "group_id" not in flattened and "groupId" not in flattened:
                 flattened["group_id"] = group_id
             all_rows.append(flattened)
+            group_rows.append(flattened)
+
+        group_output = f"base_data/marchex_group_{group_id}.csv"
+        write_csv(group_output, group_rows)
 
     output_path = args.output
-    output_dir = os.path.dirname(output_path) or "."
-    os.makedirs(output_dir, exist_ok=True)
-
-    if not all_rows:
-        open(output_path, "w", encoding="utf-8").close()
-        print(f"No records found. Created empty file at {output_path}.")
-        return 0
-
-    fieldnames = build_fieldnames(all_rows)
-    with open(output_path, "w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(all_rows)
-
+    write_csv(output_path, all_rows)
     print(f"Wrote {len(all_rows)} records to {output_path}.")
     return 0
 

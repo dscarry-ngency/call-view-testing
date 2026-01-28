@@ -32,3 +32,19 @@ The default output is `base_data/google_ads_call_view.csv` for the date range
 2025-12-10 through 2026-01-26. Override with:
 
 `python scripts/export_google_ads_call_view.py --start-date 2025-12-10 --end-date 2026-01-26 --output base_data/google_ads_call_view.csv`
+
+## Match Marchex vs Google Ads
+Match calls by area code, local start time, and duration. By default it matches
+on duration within ±5 seconds, then breaks ties using closest start time (no
+time window unless provided).
+
+- `python scripts/match_calls.py`
+
+Outputs:
+- `base_data/matched_calls.csv`
+- `base_data/unmatched_marchex.csv`
+- `base_data/unmatched_google_ads.csv`
+
+Adjust tolerances or input paths:
+
+`python scripts/match_calls.py --duration-tolerance 5 --marchex base_data/marchex_cdr.csv --google base_data/google_ads_call_view.csv`
